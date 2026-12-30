@@ -1,0 +1,4 @@
+# A static page: nothing to build, serve this folder as it is
+[build]
+  publish = "."
+  command = ""

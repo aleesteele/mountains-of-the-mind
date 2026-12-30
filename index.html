@@ -1,0 +1,944 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mountains of the Mind</title>
+<meta property="og:title" content="Mountains of the Mind">
+<meta property="og:description" content="Hover over a mountain to translate it. When each mountain has been climbed, you can let it go.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2317396b'/%3E%3Cpath d='M3 27 13 9l5 8 3-4 8 14z' fill='%234a7a4c'/%3E%3Ccircle cx='24' cy='8' r='3' fill='%23f2c223'/%3E%3C/svg%3E">
+<meta name="description" content="An interactive poem hidden in ASCII art mountains, framed on a wall above a trail sign. Open a mountain's poem and click every word to turn it from English to Spanish, until the mountain fades. Six ranges follow each other: green and blue Korean peaks after the Irworobongdo screen, the Rockies, the Enchantments with sparkling larches, Lake Geneva and Mont Blanc by day, the Himalayas with prayer flags, and the Picos de Europa with a Camino waymarker. Satellites drift overhead.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Gothic+Coding:wght@400;700&display=swap">
+<style>
+[hidden]{display:none!important}
+body{margin:0}
+:root{color-scheme:light dark;--wall:light-dark(#f1f1ef,#23262b);--text:light-dark(#23262b,#eceeed);--ground:#17396b;--deep:#0b1626;--en:#fff;--es:#ffd84f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;background:var(--wall);color:var(--text);font:16px/1.4 "Nanum Gothic Coding",ui-monospace,Menlo,Consolas,monospace;overflow:hidden}
+#frame{position:relative;flex:none}
+main{position:absolute;background:var(--ground);overflow:hidden;touch-action:manipulation}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+.poem{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:100%;pointer-events:none}
+.line{display:flex;flex-wrap:wrap;justify-content:center;column-gap:2px}
+.poem button{font:700 18px/1.2 inherit;font-family:inherit;font-weight:700;font-size:13px;line-height:18px;min-height:var(--tap,30px);padding:4px 3px;border:0;background:none;color:var(--en);opacity:0;cursor:pointer;pointer-events:none;border-radius:4px}
+.poem.open button{pointer-events:auto}
+
+.poem button[lang=es]{color:var(--es)}
+.poem button:hover{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+.poem button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+/* the trailhead sign: brown board, pale routed letters, hung from the frame on two chains */
+footer{position:relative;flex:none;width:80ch;max-width:min(100%,94vw);font-size:14px;line-height:18px;text-align:center}
+.chain{display:flex;justify-content:space-between;padding:0 18%;line-height:11px;font-weight:700;white-space:pre}
+.board{position:relative;background:#5a3820;color:#f6e8c3;overflow:hidden}
+.rail{display:flex;color:#b98a55;font-weight:700;line-height:16px}
+.rail i{flex:1;overflow:hidden;white-space:nowrap;font-style:normal;height:16px}
+.board::before,.board::after{content:'|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|';content:'|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|'/'';white-space:pre;position:absolute;top:16px;bottom:16px;overflow:hidden;color:#b98a55;font-weight:700}
+.board::before{left:0}.board::after{right:0}
+.board b{display:block;padding:2px 2ch 4px}
+#hint{margin:0;padding:0 2ch 3px}
+#hint span{display:block;text-wrap:balance}
+#clear{position:absolute;left:12px;top:12px;font:inherit;padding:8px 12px;border:0;background:#f6e8c3;color:#5a3820}
+#clear:not(:focus-visible){clip-path:inset(50%);width:1px;height:1px;padding:0;overflow:hidden;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="frame"><canvas id="wood" aria-hidden="true"></canvas>
+<main id="stage">
+<h1>Mountains of the Mind</h1>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="poems"></div>
+<button id="clear" aria-pressed="false">Clear the pylon, cables and cars</button>
+
+</main></div>
+<footer>
+<div class="chain" aria-hidden="true"><span>8
+8</span><span>8
+8</span></div>
+<div class="board"><div class="rail" aria-hidden="true">o<i>========================================================================================================================</i>o</div>
+<b aria-hidden="true">MOUNTAINS OF THE MIND</b>
+<p id="hint"><span>Hover over a mountain to translate it.</span> <span>When each mountain has been climbed, you can let it go.</span> <span>Click through each range to reach the next, and the next, and the next.</span></p>
+<div class="rail" aria-hidden="true">o<i>========================================================================================================================</i>o</div></div>
+</footer>
+<script>
+{
+/* ---------- 1. THE POEM: edit here ----------
+   Three verses to a range. The central mountain always holds the same one, CENTRE.
+   The two peaks to its left share a verse, and so do the two to its right:
+   PAGES says which, for each range in turn, by their place in the list (counting from 0).
+   Two numbers in brackets put two sentences on the same peaks.
+   Each line is a list of clickable units, written [English, Spanish]. */
+const CENTRE=0, PAGES=[[1,2],[3,4],[5,6],[7,8],[9,10],[11,12]]; // Korea, Rockies, Enchantments, Geneva, Himalayas, Picos
+const VERSES=[
+ [[['I am learning','Estoy aprendiendo'],['Spanish','español'],['right now,','ahora,']],
+  [['the language','la lengua']],
+  [['of my partner’s family.','de la familia de mi pareja.']]],
+ [[['Every time','Cada vez que'],['I try to adapt','intento adaptarme']],
+  [['to a new culture,','a una cultura nueva,']],
+  [['I wonder','me pregunto'],['if I am forgetting','si estoy olvidando']],
+  [['my roots.','mis raíces.']]],
+ [[['The roots','Las raíces'],['were never strong','nunca fueron fuertes,']],
+  [['in the first place,','para empezar,']],
+  [['and always lay','y siempre estuvieron']],
+  [['in translation.','en traducción.']]],
+ [[['My grandmother','Mi abuela'],['has books','tiene libros']],
+  [['about our Korean ancestors,','sobre nuestros antepasados coreanos,']],
+  [['but they are','pero están'],['in Chinese.','en chino.']]],
+ [[['My dad’s mother','La madre de mi padre']],
+  [['lost her German,','perdió su alemán,']],
+  [['but the culture','pero la cultura'],['of directness','de la franqueza']],
+  [['lies within her.','está dentro de ella.']]],
+ [[['With every mountain','Con cada montaña'],['I climb,','que subo,']],
+  [['I feel like I am','siento que estoy']],
+  [['on something','en algo'],['more universal','más universal,']],
+  [['beyond language.','más allá del lenguaje.']]],
+ [[['With every layer','Con cada capa'],['I add to my life,','que añado a mi vida,']],
+  [['I lose a layer','pierdo una capa'],['I inherited.','que heredé.']]],
+ [[['Every Spanish word','Con cada palabra en español']],
+  [['I learn,','que aprendo,']],
+  [['I feel like','siento que'],['I forget','olvido'],['more Korean.','más coreano.']]],
+ [[['Spanish','El español'],['turns me','me convierte']],
+  [['into a beginner again,','en principiante otra vez,']],
+  [['like a child.','como una criatura.']]],
+ [[['What am I losing','¿Qué estoy perdiendo']],
+  [['by being rootless?','al no tener raíces?']]],
+ [[['What do I gain','¿Qué gano']],
+  [['by climbing','escalando'],['through the world?','por el mundo?']]],
+ [[['I broke my ankle','Me rompí el tobillo']],
+  [['in the mountains','en las montañas']],
+  [['when I was 23,','cuando tenía 23 años,']],
+  [['and slept on snow','y dormí sobre la nieve']],
+  [['in the cold.','en el frío.']]],
+ [[['The mountains','Las montañas'],['humble me:','me hacen humilde:']],
+  [['they bend me back','me inclinan de nuevo']],
+  [['towards the earth,','hacia la tierra,']],
+  [['and towards myself.','y hacia mí.']]]
+];
+/* THE MOUNTAINS: one entry each, farthest first.
+   wide / tall: where the mountain stands on wide and narrow screens
+   x, h, w = centre, height, half-width (all 0 to 1) */
+const LANGS=['en','es'];
+const RANGE=[
+ {seed:11,shade:.8,fall:.45,
+  wide:{x:.115,h:.6,w:.2},tall:{x:.13,h:.73,w:.42}},
+ {seed:29,shade:.8,pylon:'tall',fall:-.45,
+  wide:{x:.885,h:.6,w:.2},tall:{x:.87,h:.73,w:.42}},
+ {seed:47,shade:.9,
+  wide:{x:.285,h:.7,w:.24},tall:{x:.2,h:.48,w:.5}},
+ {seed:83,shade:.9,pylon:'wide',
+  wide:{x:.715,h:.7,w:.24},tall:{x:.8,h:.48,w:.5}},
+ {seed:131,shade:1,
+  wide:{x:.5,h:.84,w:.3},tall:{x:.5,h:.86,w:.5}}
+];
+// colours after the painted screen: malachite, azurite, cinnabar, ink
+/* THE OTHER RANGES: when all five Korean peaks have faded, the Rockies arrive, with oaks for pines.
+   When those have gone it is the Enchantments, in the Cascades, with golden larches and a lake. Then Lake Geneva and Mont Blanc, by day.
+   Then the Himalayas, with prayer flags. Then the Picos de Europa,
+   with a Camino waymarker. Then Korea again. The verses follow on from one range to the next */
+const ROCKIES=[
+ {wide:{x:.1,h:.6,w:.21},tall:{x:.13,h:.78,w:.42}},{wide:{x:.9,h:.64,w:.22},tall:{x:.87,h:.74,w:.42}},
+ {wide:{x:.3,h:.76,w:.25},tall:{x:.2,h:.52,w:.5}},{wide:{x:.72,h:.7,w:.25},tall:{x:.8,h:.48,w:.5}},
+ {wide:{x:.52,h:.87,w:.28},tall:{x:.5,h:.87,w:.5}}];
+const CASCADES=[
+ {wide:{x:.07,h:.7,w:.27},tall:{x:.1,h:.76,w:.46}},{wide:{x:.97,h:.68,w:.2},tall:{x:.92,h:.74,w:.42}},
+ {wide:{x:.27,h:.53,w:.2},tall:{x:.14,h:.57,w:.42}},{wide:{x:.8,h:.74,w:.19},tall:{x:.86,h:.55,w:.42}},
+ {wide:{x:.52,h:.87,w:.31},tall:{x:.5,h:.87,w:.4}}];
+const LEMAN=[
+ {wide:{x:.07,h:.6,w:.2},tall:{x:.07,h:.62,w:.3}},{wide:{x:.93,h:.5,w:.2},tall:{x:.93,h:.55,w:.3}},
+ {wide:{x:.22,h:.63,w:.2},tall:{x:.18,h:.64,w:.3}},{wide:{x:.75,h:.63,w:.2},tall:{x:.8,h:.64,w:.3}},
+ {wide:{x:.5,h:.82,w:.2},tall:{x:.5,h:.84,w:.3}}];
+const HIMALAYAS=[
+ {wide:{x:.115,h:.57,w:.19},tall:{x:.1,h:.72,w:.4}},{wide:{x:.885,h:.57,w:.19},tall:{x:.9,h:.72,w:.4}},
+ {wide:{x:.285,h:.7,w:.23},tall:{x:.18,h:.52,w:.44}},{wide:{x:.72,h:.72,w:.23},tall:{x:.82,h:.52,w:.44}},
+ {wide:{x:.5,h:.86,w:.29},tall:{x:.5,h:.88,w:.48}}];
+const PICOS=[ // pinnacles left and right at the back, a long slope, a cliff, and the tower
+ {wide:{x:.32,h:.68,w:.16},tall:{x:.24,h:.72,w:.32}},{wide:{x:.645,h:.68,w:.145},tall:{x:.77,h:.7,w:.3}},
+ {wide:{x:0,h:.72,w:.5},tall:{x:-.02,h:.52,w:.62}},{wide:{x:1,h:.82,w:.42},tall:{x:1.02,h:.56,w:.6}},
+ {wide:{x:.505,h:.87,w:.25},tall:{x:.5,h:.89,w:.44}}];
+RANGE.forEach((m,i)=>m.spots=[m,ROCKIES[i],CASCADES[i],LEMAN[i],HIMALAYAS[i],PICOS[i]]);
+let tall,place=0; // 0 Korea, 1 the Rockies, 2 the Enchantments, 3 Lake Geneva, 4 the Himalayas, 5 the Picos de Europa
+const skyColour=()=>place===3?'#93cdf2':place===4?'#74b8e8':INK.night; // it is daytime at Lake Geneva and in the Himalayas
+const spotOf=m=>m.spots[place][tall?'tall':'wide'];
+const INK={night:'#17396b',edge:'#d3dd62',body:'#8db873',fold:'#b9c9fb',green:['#4a7a4c','#41704a'],blue:'#3453ae',deepblue:'#3a5f7c',
+ sun:'#ee4b32',moon:'#f2c223',star:'#5d83bb',white:'#f1f4ec',navy:'#1b2c55',trunk:'#b9382b',bark:'#ff8b6d',
+ leaf:'#1c3626',needle:'#5f8f57',river:'#2c5c9e',ripple:'#a9c8ee'};
+const TEXTURE="..`'--_^.:", NEEDLES='%&@%*&', FOAM='()@oOcS~{}', RIVER='~~  -~    ~- ';
+
+/* ---------- 2. SETUP ---------- */
+const $=s=>document.querySelector(s), stage=$('#stage'), cv=$('#c'), g=cv.getContext('2d');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const FONT='"Nanum Gothic Coding",ui-monospace,Menlo,Consolas,monospace';
+let W,H,cw,rh,cols,rows,base,sky=[],front=[],active=null,closing=0,dirty=true,veil=null;
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const noise=seed=>{const r=rng(seed),v=Array.from({length:512},r);return x=>{x+=100;const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return v[i&511]*(1-u)+v[i+1&511]*u}};
+const pick=(s,r)=>s[Math.floor(r()*s.length)];
+
+for(const m of RANGE){
+  m.gone=0;m.since=0;
+  m.el=document.createElement('div');m.el.className='poem';
+}
+// the outer peaks belong to the peak beside them: they open, and fade, together
+RANGE.forEach((m,i)=>m.lead=RANGE[[2,3,2,3,4][i]]);
+const groupOf=m=>RANGE.filter(q=>q.lead===m);
+function compose(){ // hand this range its three verses, left to right
+  const[left,right]=PAGES[place];
+  const lines=which=>[which].flat().flatMap(i=>VERSES[i]);
+  write(RANGE[2],lines(left));write(RANGE[4],lines(CENTRE));write(RANGE[3],lines(right));
+  for(const m of RANGE)if(m.lead!==m)write(m,[]);
+}
+function write(m,verse){
+  m.words=[];m.el.replaceChildren();
+  for(const line of verse){
+    const row=document.createElement('div');row.className='line';
+    for(const forms of line){
+      const b=document.createElement('button'),w={b,forms,step:0};
+      b.onclick=()=>turn(m,w);
+      b.onfocus=()=>{if(b.matches(':focus-visible'))open(m)};
+      m.words.push(w);row.append(b);say(w);
+    }
+    m.el.append(row);
+  }
+  $('#poems').append(m.el);
+}
+function say(w){w.b.textContent=w.forms[w.step];w.b.lang=LANGS[w.step]}
+compose();
+
+
+/* ---------- 3. GROWING A MOUNTAIN ----------
+   cells[i] is undefined outside the mountain, ' ' for bare slope, or a character */
+const dim=(hex,f)=>'#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*f).toString(16).padStart(2,'0')).join('');
+const ICE={body:'#6d8fc9',green:['#f6f8fb','#e3eaf2'],fold:'#2f58bb',blue:'#c9dcee',deepblue:'#d6e4f1',edge:'#ffffff'}; // the Himalayas borrow Korea's folds, in snow
+const cool=c=>'#'+[[1,.68],[3,.79],[5,.9]].map(([i,f])=>Math.round(parseInt(c.slice(i,i+2),16)*f).toString(16).padStart(2,'0')).join(''); // the shaded side
+function plume(m){ // snow blowing off the highest summit
+  const r=rng(44),p=spotOf(m);m.wire??=new Set();let y=0;const x0=Math.round(p.x*cols);while(y<base&&m.cells[y*cols+x0]===undefined)y++;
+  const long=Math.round(cols*.13);
+  for(let k=0;k<long;k++)for(let q=0;q<3;q++){
+    const yy=Math.round(y-1-Math.sqrt(k)*.28-q*.8),xx=x0+1+k+q,i=yy*cols+xx;if(yy<0||xx>=cols||m.cells[i]!==undefined||r()>.97-k/long*.75)continue;
+    m.cells[i]=pick(k<long*.35?"*:'.":"~~-.",r);m.fg[i]='#dfe9f6';m.bg[i]=null;m.wire.add(i);
+  }
+}
+function grow(m){
+  if(place===1)return crag(m);if(place===2)return granite(m);if(place===3)return blanc(m);if(place===5)return limestone(m);
+  const p=spotOf(m),r=rng(m.seed),n=noise(m.seed),h=[];
+  const cells=m.cells=new Array(cols*rows),fg=m.fg=[],bg=m.bg=[],ice=place===4,K=ice?ICE:INK,C=c=>dim(c,ice?(1+m.shade)/2:m.shade);
+  const put=(x,e,ch,f,b)=>{const y=base-1-e;if(x<0||x>=cols||y<0||y>=base)return;const i=y*cols+x;cells[i]=ch;fg[i]=f;bg[i]=b&&ice&&x/cols-p.x>p.w*(.06+.05*Math.sin(e*.9)+(1-e/(base*p.h))*.1)?cool(b):b};
+  // a round shouldered peak with a skirt that flares at the foot
+  for(let x=0;x<=cols;x++){
+    const a=Math.min(1,Math.abs((x/cols-p.x)/p.w));
+    h[x]=Math.round((.5+.5*Math.cos(Math.PI*a**1.1))*base*p.h+(a<1?(n(x/5)-.5)*2*a:0));
+  }
+  for(let x=1;x<=cols;x++)h[x]=Math.min(h[x],h[x-1]+2);
+  for(let x=cols-1;x>=0;x--)h[x]=Math.min(h[x],h[x+1]+2);
+  const top=x=>x<0||x>=cols?0:Math.min(h[x],h[x+1]);
+  const flesh=(x,e,g)=>put(x,e,r()<.13?pick(TEXTURE,r):' ',C(K.body),C(K.green[g]));
+  for(let x=0;x<cols;x++)for(let e=0;e<top(x);e++)flesh(x,e,0);
+  // folds: overlapping arches laid from the summit down, each hiding the one above
+  const step=Math.max(3,base*.105),peak=base*p.h;let g=0;
+  for(let level=peak-2.5;level>1;level-=step){
+    const wide=3.2+(1-level/peak)*2.5+cols*.014,gap=wide*2.1;
+    const mid=p.x*cols,off=(g++%2)*gap/2;
+    for(let q=-40;q<=40;q++){
+      const ax=Math.round(mid+off+q*gap+(r()-.5)*gap*.45),ae=Math.round(level+(r()-.5)*step*.9);
+      if(ax<1||ax>=cols-1||ae>=top(ax)-1||ae<1)continue;
+      const aw=wide*(.75+r()*.5),legL=step*(.8+r()*2.2),legR=step*(.8+r()*2.2),tone=r()<.5?0:1;
+      const drop=d=>Math.round((Math.abs(d)/aw)**2.3*step*1.15);
+      for(let d=-Math.ceil(aw*1.6);d<=aw*1.6;d++){
+        const x=ax+d,leg=d<0?legL:legR,y0=drop(d),y1=Math.max(y0,drop(Math.abs(d)+1)-1);
+        if(y0>leg||x<0||x>=cols)continue;
+        for(let k=y0;k<=step*2.1;k++){
+          const e=ae-k;if(e<0||e>=top(x)-1)continue;
+          if(k<=y1&&k<=leg)put(x,e,drop(Math.abs(d)+1)===y0?(d?'-':'^'):k>y0?'|':d<0?'/':'\\',C(K.fold),k<step*.75?C(K.blue):C(K.deepblue));
+          else if(k===y1+1&&k<step*.6)put(x,e,r()<.3?':':' ',C(K.fold),C(K.deepblue));
+          else flesh(x,e,tone);
+        }
+      }
+    }
+  }
+  // waterfall
+  if(m.fall&&!ice)for(let x=Math.round((p.x+m.fall*p.w*.55)*cols),k=0;k<4;k++)for(let e=0;e<top(x+k)-3;e++)
+    put(x+k,e,k===1||k===2?'|':r()<.5?'!':'|',k%3?INK.navy:INK.white,k%3?'#dfe8ee':'#5f83c4');
+  // outline
+  for(let x=0;x<cols;x++){
+    const a=h[x],b=h[x+1],t=top(x);if(a<=0&&b<=0)continue;
+    if(a===b)put(x,t,'_',C(K.edge),null);
+    else for(let e=t;e<Math.max(a,b);e++)put(x,e,b>a?'/':'\\',C(K.edge),null);
+  }
+}
+/* a jagged peak: broken ridgeline, sunlit left faces and shadowed right ones, snow above, dry grass below */
+const ROCK={lit:['#c3c6d4','#8d91a8'],dark:['#8b91ae','#5d6385'],snow:['#c3d1e8','#f2f6fc'],shade:['#e3ebf8','#a7b9da'],grass:['#e0c983','#b0964f'],dusk:['#cdb46c','#96803f']};
+function crag(m){
+  const p=spotOf(m),r=rng(m.seed+500),h=[],tip=base*p.h,cells=m.cells=new Array(cols*rows),fg=m.fg=[],bg=m.bg=[];
+  const put=(x,e,ch,[f,b])=>{const y=base-1-e;if(x<0||x>=cols||y<0||y>=base)return;const i=y*cols+x;cells[i]=ch;fg[i]=dim(f,m.shade);bg[i]=b&&dim(b,m.shade)};
+  const broken=per=>{const v=Array.from({length:Math.ceil(cols/per)+4},()=>r()*2-1),o=r();return x=>{const q=x/per+o,i=Math.floor(q),f=q-i;return v[i]*(1-f)+v[i+1]*f}}; // straight lines between random points
+  const big=broken(Math.max(5,cols*p.w*.3)),mid=broken(Math.max(3,cols*.03)),fine=broken(1.7),line=broken(2.6),hill=broken(9);
+  for(let x=0;x<=cols;x++){
+    const a=Math.abs((x/cols-p.x)/p.w);
+    h[x]=a>=1?0:Math.max(0,Math.round(tip*(1-a**.92+(big(x)*.13+mid(x)*.1+fine(x)*.03)*Math.min(1,a*9,(1-a)*4))));
+  }
+  for(let x=1;x<=cols;x++)h[x]=Math.min(h[x],h[x-1]+3);
+  for(let x=cols-1;x>=0;x--)h[x]=Math.min(h[x],h[x+1]+3);
+  const top=x=>x<0||x>=cols?0:Math.min(h[x],h[x+1]),spines=[];
+  for(let x=2;x<cols-2;x++)if(h[x]>5&&h[x]>h[x-1]&&h[x]>=h[x+1]&&h[x]>=h[x-2]&&h[x]>=h[x+2]){ // a spine wanders down from every point
+    const s=[];let at=x,way=r()<.5?-1:1;for(let e=h[x];e>=0;e--){s[e]=[at,way];if(r()<.3)way=-way;if(r()<.62)at+=way}spines.push(s);
+  }
+  for(let x=0;x<cols;x++)for(let e=0;e<top(x);e++){
+    let near=null,gap=1e9;for(const s of spines)if(s[e]&&Math.abs(x-s[e][0])<gap){near=s[e];gap=Math.abs(x-near[0])}
+    const dark=near?x>near[0]:x/cols>p.x,snow=e>tip*(.56+line(x)*.1+(dark?.07:0)),low=e<base*.15+hill(x)*base*.04;
+    const skin=low?(dark?ROCK.dusk:ROCK.grass):snow?(dark?ROCK.shade:ROCK.snow):dark?ROCK.dark:ROCK.lit;
+    const ch=near&&gap===0&&!low?(near[1]>0?'/':'\\'):r()<(snow?.07:.2)?pick(low?'",.\'':snow?".'":dark?'\\:.':"/'.",r):' ';
+    put(x,e,ch,skin);
+  }
+  for(let x=0;x<cols;x++){
+    const a=h[x],b=h[x+1],t=top(x);if(a<=0&&b<=0)continue;
+    if(a===b)put(x,t,'_',['#eef3fb']);else for(let e=t;e<Math.max(a,b);e++)put(x,e,b>a?'/':'\\',['#eef3fb']);
+  }
+}
+/* Enchantments granite: a broad toothed massif, hatched faces, snow lying in the gullies, green towards the lake */
+const STONE=['#a4a9b1','#8c929e','#767e8e','#606b7f','#4c586e'], SNOW=['#f7f9fc','#d3dceb'], MOSS=['#6f8c52','#5b7845'];
+const patches=r=>{const v=Array.from({length:4096},r);return(x,y)=>{const i=Math.floor(x),j=Math.floor(y),f=x-i,k=y-j,q=(a,b)=>v[(a*57+b*131)&4095];
+  return(q(i,j)*(1-f)+q(i+1,j)*f)*(1-k)+(q(i,j+1)*(1-f)+q(i+1,j+1)*f)*k}};
+function granite(m){
+  const p=spotOf(m),r=rng(m.seed+900),h=[],tip=base*p.h,cells=m.cells=new Array(cols*rows),fg=m.fg=[],bg=m.bg=[];
+  const put=(x,e,ch,f,b)=>{const y=base-1-e;if(x<0||x>=cols||y<0||y>=base)return;const i=y*cols+x;cells[i]=ch;fg[i]=dim(f,m.shade);bg[i]=b&&dim(b,m.shade)};
+  const broken=per=>{const v=Array.from({length:Math.ceil(cols/per)+4},()=>r()*2-1),o=r();return x=>{const q=x/per+o,i=Math.floor(q),f=q-i;return v[i]*(1-f)+v[i+1]*f}};
+  const big=broken(Math.max(5,cols*.06)),teeth=broken(Math.max(2.4,cols*.021)),fine=broken(1.5),blot=patches(r),grain=patches(r),moss=patches(r);
+  for(let x=0;x<=cols;x++){
+    const a=Math.abs((x/cols-p.x)/p.w);
+    h[x]=a>=1?0:Math.max(0,Math.round(tip*(1-a**(RANGE.indexOf(m)===4?1.9:1.45)-.06+(big(x)*.07+teeth(x)*.075+fine(x)*.02)*Math.min(1,(1-a)*4))));
+  }
+  for(let x=1;x<=cols;x++)h[x]=Math.min(h[x],h[x-1]+3);
+  for(let x=cols-1;x>=0;x--)h[x]=Math.min(h[x],h[x+1]+3);
+  const top=x=>x<0||x>=cols?0:Math.min(h[x],h[x+1]),ribs=[],apart=Math.max(5,cols*.045);
+  for(let x=Math.max(1,Math.round((p.x-p.w)*cols));x<Math.min(cols-1,(p.x+p.w)*cols);x+=Math.round(apart*(.7+r()*.7))){ // ribs of rock run down and lean outwards
+    let at=x;for(let d=-2;d<=2;d++)if(top(x+d)>top(at))at=x+d;
+    const rib=[],lean=(at/cols-p.x)/p.w;for(let e=top(at);e>=0;e--){rib[e]=at;const q=r();if(q<.34+Math.abs(lean)*.3)at+=Math.sign(lean)||1;else if(q>.86)at-=Math.sign(lean)||1}
+    ribs.push(rib);
+  }
+  for(let x=0;x<cols;x++)for(let e=0;e<top(x);e++){
+    let L=-1e9,R=1e9;for(const rib of ribs){const q=rib[e];if(q===undefined)continue;if(q<=x&&q>L)L=q;if(q>x&&q<R)R=q}
+    const span=R-L,at=span<200?(x-L)/span:L>-1e9?.2:.8,dark=at<.52,gully=span<200?1-Math.abs(at-.52)*2:0,up=e/tip;
+    const want=up>.8?1:up>.5?.93:up>.36?.72:up>.2?.44:up>.1?.8:2,rough=(blot(x/4,e/2.6)-.5)*.75;
+    const snowy=gully+rough>want,green=!snowy&&moss(x/6,e/2.4)>.36+up*1.05,tone=Math.max(0,Math.min(4,Math.round((dark?2.9:.9)+(grain(x/3.2,e/2)-.5)*3)));
+    const hatch=grain(x/9+40,e/5)>.63?':':dark?'\\':'/';
+    if(snowy)put(x,e,r()<.1?pick("'.-",r):' ','#a9bad4',SNOW[+(at<.4)]);
+    else if(green)put(x,e,r()<.5?pick('*+"%',r):' ','#a9c27e',MOSS[+dark]);
+    else put(x,e,r()<.62?hatch:' ',tone>2?'#9fabc0':'#d9dfe8',STONE[tone]);
+  }
+  for(let x=0;x<cols;x++){
+    const a=h[x],b=h[x+1],t=top(x);if(a<=0&&b<=0)continue;
+    if(a===b)put(x,t,'_','#eef3fb');else for(let e=t;e<Math.max(a,b);e++)put(x,e,b>a?'/':'\\','#eef3fb');
+  }
+}
+function larch(put,r,at,foot,tall_){ // a golden cone: solid in the middle, loose needles at the edges
+  const wide=Math.max(1.5,tall_*rh/cw*.15);
+  const trunk=Math.max(1,Math.round(wide*.22)),step=tall_>16?4:3;
+  for(let d=0;d<trunk;d++)for(let j=0;j<Math.max(1,tall_*.07);j++)put(at+d-(trunk>>1),foot+j,'|','#e8c9a0','#6f4c31');
+  for(let k=0;k<tall_;k++){
+    const t=(k+1)/tall_,tier=((k%step)+1)/step,half=wide*t**.8*(.72+.28*tier),y=foot-tall_+k;
+    for(let d=-Math.ceil(half*1.45);d<=half*1.45;d++){
+      const core=Math.abs(d)<=half;if(!core&&(k<2||r()<.35))continue;
+      put(at+d,y,pick('&8%0&6',r),core?'#8a5a00':'#ffc928',core?(d<-half*.3?'#ffcf33':d>half*.35?'#c97f08':'#f0ab12'):front[y*cols+at+d]?.[2],3);
+    }
+  }
+}
+function shore(put,r){ // the lake, with a granite bank close in front of us and larches standing on it
+  const deep=rows-base,blot=patches(r);
+  for(let k=0;k<deep;k++)for(let x=0;x<cols;x++){
+    const y=base+k,c=x/cols,mid=Math.abs(c-.5),streak=.035+k/deep*.2,lit=k>1&&Math.abs(mid-streak)<.012+.02*blot(x/3+c*9,k*1.7);
+    if(lit)put(x,y,pick(' ~-',r),'#6f97d8',blot(x/2,k)>.5?'#eaf1fc':'#a9c4ee');
+    else if(k<3&&mid<.13+.05*blot(x/4,k)&&r()<.5)put(x,y,pick('=(0)-{}+',r),'#ffd84f','#2a62b5');
+    else put(x,y,pick(RIVER,r),'#b9d4f6','#2a62b5',2);
+  }
+  // the bank: low in the middle, rising to meet the far shore at both sides
+  const bank=x=>Math.round(rows*(.085+(tall?.15:.14)*Math.abs(2*x/cols-1)**1.7+(blot(x/6,70)-.5)*.045));
+  for(let x=0;x<cols;x++)for(let k=1,w=bank(x);k<=w;k++){
+    const near=1-k/w*.5,row=Math.floor(k/2.4+blot(x/9,3)*1.5),slab=blot(x/(8+6*near)+row*3.7,row*5.3),grass=blot(x/7+30,k/2.2+4)>.64&&k>1,rim=k===w;
+    put(x,rows-k,r()<(grass?.5:.28)?(grass?pick('+*"',r):pick(x<cols/2?'\\\\.-':'//.-',r)):' ',grass?'#b9d18a':'#dfe2e6',grass?MOSS[+(slab>.5)]:rim?'#b3b7bc':slab>.6?'#a0a4a9':slab>.42?'#898d93':'#74787f');
+  }
+  // [across, how far up from the bottom of the picture its foot is, height], farthest first
+  const grove=tall?[[.33,.15,.11],[.71,.15,.1],[.27,.1,.22],[.77,.11,.2],[.09,.05,.4],[.93,.045,.42]]
+    :[[.3,.16,.12],[.705,.155,.11],[.335,.14,.08],[.25,.11,.25],[.765,.115,.22],[.18,.07,.36],[.835,.075,.33],[.075,.04,.54],[.935,.035,.57]];
+  for(const[c,up,size]of grove)larch(put,r,Math.round(c*cols),rows-1-Math.round(up*rows),Math.max(4,Math.round(size*rows)));
+}
+/* Lake Geneva: Mont Blanc and its neighbours, by day. Outlines run across the picture, and up from the water */
+const MASSIF=[
+ [[-.2,.5],[0,.49],[.05,.45],[.094,.5],[.12,.45],[.15,.43],[.23,.26],[.32,0]],
+ [[.72,0],[.79,.36],[.824,.4],[.875,.42],[.91,.37],[.945,.34],[1,.36],[1.2,.36]],
+ [[.03,0],[.09,.3],[.146,.41],[.194,.47],[.225,.47],[.249,.53],[.285,.45],[.315,.35],[.37,.16],[.42,0]],
+ [[.52,0],[.557,.16],[.606,.38],[.636,.46],[.666,.53],[.703,.46],[.73,.49],[.751,.53],[.78,.48],[.8,.46],[.836,.39],[.92,.3],[1.02,.08],[1.06,0]],
+ [[.19,0],[.24,.32],[.279,.45],[.309,.58],[.33,.59],[.352,.565],[.378,.59],[.394,.6],[.409,.63],[.43,.585],[.455,.61],[.488,.665],[.503,.685],[.524,.68],[.551,.61],[.58,.6],[.606,.595],[.642,.54],[.68,.47],[.75,.2],[.8,0]]];
+function blanc(m){
+  const z=RANGE.indexOf(m),r=rng(m.seed+17),h=[],cells=m.cells=new Array(cols*rows),fg=m.fg=[],bg=m.bg=[],across=x=>tall?.5+(x/cols-.5)*.78:x/cols,rise=base*(tall?1.24:1.2);
+  const put=(x,e,ch,f,b)=>{const y=base-1-e;if(x<0||x>=cols||y<0||y>=base)return;const i=y*cols+x;cells[i]=ch;fg[i]=f;bg[i]=b};
+  const a=patches(r),b=patches(r),c=patches(r),wave=patches(r);
+  for(let x=0;x<=cols;x++){const v=outline(MASSIF[z],across(x));h[x]=v<=0?0:Math.max(0,Math.round(rise*v+(wave(x/2.2,3)-.5)*1.8))}
+  for(let x=1;x<=cols;x++)h[x]=Math.min(h[x],h[x-1]+4);
+  for(let x=cols-1;x>=0;x--)h[x]=Math.min(h[x],h[x+1]+4);
+  const top=x=>x<0||x>=cols?0:Math.min(h[x],h[x+1]);
+  for(let x=0;x<cols;x++)for(let e=0;e<top(x);e++){
+    const up=e/rise,depth=top(x)-e,right=a((x-e*.9)/4,e/5),left=b((x+e*.9)/4,e/5),snow=Math.max(right,left)*.75+c(x/6,e/2.2)*.35+(z===4?.07:-.05)+(depth<3?.16:0)+(up-.32)*.5,dark=right>left;
+    let ink,block,ch;
+    if(snow>.7)[ink,block,ch]=['#9db9de',snow>.79?'#fdfdfb':'#e4ecf8',r()<.25?pick("-'.",r):' '];
+    else if(snow>.62)[ink,block,ch]=['#7f9bc8','#b9cbe8',r()<.3?pick('-/',r):' '];
+    else[ink,block,ch]=['#c4d3ea',up<.16?(dark?'#5b7bb0':'#6b8abc'):dark?'#4c6890':'#66829f',r()<.5?(dark?'/':'\\'):' '];
+    put(x,e,ch,ink,block);
+  }
+  for(let x=0;x<cols;x++){
+    const q=h[x],w=h[x+1],t=top(x);if(q<=0&&w<=0)continue;
+    if(q===w)put(x,t,'_','#ffffff',null);else for(let e=t;e<Math.max(q,w);e++)put(x,e,w>q?'/':'\\','#ffffff',null);
+  }
+}
+function daylight(r,disc,x0,y0,R){ // pale bands, dotted haze, a yellow sun and a few clouds
+  const n=patches(r),high=place===4,blue=high?['#5ea9e0','#74b8e8','#8cc7ee','#a9d7f3']:['#83c5ef','#93cdf2','#a8d8f5','#c3e5f9']; // a deeper blue at altitude
+  for(let y=0;y<base+1&&y<rows;y++)for(let x=0;x<cols;x++){
+    const t=y/base+(n(x/16,y/5)-.5)*.35;
+    sky[y*cols+x]=[t>.12&&t<.62&&x%2&&y%2===0?'.':' ',high?'#4796d3':'#5fabe2',blue[t<.16?0:t<.42?1:t<.62?2:3]];
+  }
+  disc(x0,y0,R,'#ffe36b','#f0a22c');
+  const cloud=(cx,cy,w,h)=>{for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    const u=(x/cols-cx)/w,v=(y/rows-cy)/h,puff=.55+.6*n(x/4,cx*40);if(Math.abs(u)>1||v>.45||v<-puff*(1-u*u))continue;
+    sky[y*cols+x]=[r()<.14?pick('-~',r):' ','#b5cfe6',v>.12?'#dcebf8':'#fcfdfe'];
+  }};
+  for(const q of high?(tall?[[.9,.13,.14,.02]]:[[.86,.13,.075,.024],[.7,.07,.05,.018],[.06,.24,.08,.024]]):tall?[[.05,.22,.2,.035],[.68,.05,.17,.02],[.97,.2,.2,.045]]:[[.04,.215,.14,.05],[.39,.145,.06,.022],[.67,.115,.055,.022],[.93,.2,.13,.06],[.97,.29,.09,.03]])cloud(...q);
+}
+/* pictures drawn by hand: the characters, then how each one is painted */
+const PAINTS={r:['#ffb3a2','#c2412f'],w:['#8f7f66','#f3ead3'],g:['#dfe3e4','#90979b'],W:['#8aa0b4','#fdfdfb'],k:['#f7b15c','#262a30'],o:['#ffe0b0','#c9762b'],b:['#d9a066','#7b4a26']};
+const CASTLE=[['          A     ','          r     '],['  .^.    /#\\    ','  rrr    rrr    '],[' /###\\   |o|    ',' rrrrr   www    '],['/#####\\  | |.--.','rrrrrrr  wwwrrrr'],['|n n n|__|_|/##\\','wwwwwwwwwwwwrrrr'],['|n n n| n  |n  n','wwwwwwwwwwwwwwww'],['=:=:=:=:=:=:=:=:','gggggggggggggggg']];
+const HOUSE=[['  |        | ','  w        w '],[' /##########\\',' rrrrrrrrrrrr'],['/# # ## # ##\\','rrrrrrrrrrrrr'],['| n n | n n |','wwwwwwwwwwwww'],['| n n | n n |','wwwwwwwwwwwww']];
+const STEAMER=[['    |     #      |    ','    W     k      W    '],['    |     #      |    ','    W     o      W    '],['   /|  ___#____  |\\   ','   WW  WWWoWWWW  WW   '],[' _/_|_|o_o_o_o|__|_\\_ ',' WWWWWWWWWWWWWWWWWWWW '],['\\  o  o ( * ) o  o  o/','WWWWWWWWWWWWWWWWWWWWWW'],[' \\__________________/ ',' WWWWWWWWWWWWWWWWWWWW ']];
+function leman(put,r){ // the lake, its two shores, and the promenade we are standing on
+  const deep=rows-base,n=patches(r);
+  const paste=(art,c,foot)=>{const x0=Math.round(c*cols);art.forEach(([line,paint],j)=>[...line].forEach((ch,k)=>{if(paint[k]&&paint[k]!==' ')put(x0+k,foot-art.length+1+j,ch,...PAINTS[paint[k]])}))};
+  const at=v=>Math.round(base+v*deep); // a depth in the lake, 0 the far shore and 1 the bottom of the picture
+  for(let k=0;k<deep;k++)for(let x=0;x<cols;x++){
+    const t=k/deep,glow=t<.6&&Math.abs(x/cols-.5)<.2+.1*n(x/9,k)&&n(x/12,k/2)>.45,swell=t>.5&&n(x/(5+t*9),k*1.1+70)>.6; // broader swells close to us
+    put(x,base+k,pick(glow?'~~=~= ~':RIVER,r),t<.6?'#d8eefc':'#b9dbf5',glow?'#62b0ea':t<.3?'#4b9fe2':swell?'#5ba6e6':t<.62?'#3d8fd8':'#3180c9',2);
+  }
+  // the far shores: blue-green forest, then a lower, brighter slope with vineyards on the right
+  for(let x=0;x<cols;x++){
+    const c=x/cols,jag=(n(x/3,5)-.5)*.02,L=rows*Math.max(0,.215*(1-c/.37)**.85+jag*(c<.36))||0,R=rows*(c>.56?Math.max(0,.2*((c-.56)/.44)**.9+jag):0);
+    const l=rows*(c<.27?.095*(1-(c/.27)**2)+jag:0),v=rows*(c>.6?.115*Math.min(1,((c-.6)/.2)**.8)+jag:0),high=Math.round(Math.max(L,R)),low=Math.round(Math.max(l,v));
+    for(let k=1;k<=Math.max(high,low);k++){
+      if(k>low)put(x,base-k,r()<.55?pick(c<.5?'&&8*\\\\':'&&8*//',r):' ','#7fb562',n(x/6,k/2)>.5?'#33705c':'#2b6352');
+      else if(c>.5&&k>1&&n(x/5,k+30)>.34)put(x,base-k,k%2?'-':r()<.3?'/':' ','#e9e673',n(x/6,k)>.5?'#93ad3d':'#7f9d38');
+      else put(x,base-k,r()<.55?pick('&*8&:',r):' ','#b5d25a',n(x/4,k)>.5?'#4f8d3f':'#437d3b');
+    }
+  }
+  for(const c of tall?[.02,.24,.66]:[.015,.05,.15,.175,.59,.62,.69]){const x=Math.round(c*cols);for(let d=0;d<4;d++){put(x+d,base-2,d===0?'/':d===3?'\\':'#',...PAINTS.r);put(x+d,base-1,d%2?'n':'|',...PAINTS.w)}}
+  // the Jet d'eau
+  const jx=Math.round(cols*(tall?.17:.095)),jt=Math.round(rows*.115);
+  for(let k=0;k<jt+2;k++){const w=Math.round((k/jt)*(tall?1:2.2));for(let d=0;d<=w;d++)put(jx-d,base+1-jt+k,pick('|:.',r),'#6fb2e6',d===0?'#ffffff':'#d9effb',4)}
+  // the castle on its point
+  const cx=tall?.7:.85,cf=at(tall?.2:.3);
+  for(let y=base-1;y<=cf;y++){const t=(y-base+1)/(cf-base+1),from=Math.round(cols*(cx-.09+.05*t-.02*n(y,7)));for(let x=from;x<cols;x++)put(x,y,r()<.55?pick('&8*&/',r):' ','#a9cb54',n(x/4,y)>.5?'#41793a':'#376b36')}
+  for(let x=Math.round(cols*(cx-.05));x<cols;x++)put(x,cf+1,pick('=:-_',r),...PAINTS.g);
+  paste(CASTLE,cx,cf+1);
+  // the paddle steamer
+  paste(STEAMER,tall?.5:.6,at(tall?.62:.66));
+  // the promenade: wall, path and grass, falling away to the right
+  const top=c=>rows-1-Math.round(rows*Math.max(0,(tall?.075:.075)*(1-c/(tall?.6:.4))**.8||0));
+  for(let x=0;x<cols;x++){
+    const c=x/cols;if(c>(tall?.6:.4))break;const t0=top(c);
+    for(let y=t0;y<rows;y++){const k=y-t0;
+      if(k===0)put(x,y,pick('=_=-',r),'#eceeee','#a4aaad');
+      else if(k<Math.max(3,rows*.055))put(x,y,r()<.35?pick('.:,',r):' ','#dcd9d2',n(x/5,y)>.5?'#a39e97':'#938f8a');
+      else put(x,y,r()<.5?pick('/,.-*',r):' ','#d9dc5c',n(x/5,y)>.5?'#6f9c3b':'#618e38')}
+  }
+  // jetty and rocks
+  if(!tall){for(let d=0;d<Math.round(cols*.1);d++){const x=Math.round(cols*.285)+d,y=rows-3-Math.floor(d/6);put(x,y,'=','#f0c07d','#a5682f');if(d%5===4)put(x,y+1,'|',...PAINTS.b)}}
+  for(const[c,w]of tall?[[.6,3]]:[[.385,4],[.44,3]])for(let j=0;j<2;j++)for(let d=-w+(j?0:1);d<=w-(j?0:1);d++)put(Math.round(c*cols)+d,rows-2+j,r()<.3?pick('.:',r):' ','#e6e9ea',j?'#888f93':'#abb1b4');
+  // the house among its trees, a poplar, and two planes
+  const leafy=(cx,cy,ra,rb,warm)=>{const X=(cx*cols+.5)*cw,Y=cy*rows*rh,A=ra*W,B=rb*H,f=r()*6;
+    for(let y=Math.floor((Y-B*1.15)/rh);y<=(Y+B*1.15)/rh;y++)for(let x=Math.floor((X-A*1.15)/cw);x<=(X+A*1.15)/cw;x++){
+      const u=((x+.5)*cw-X)/A,v=((y+.5)*rh-Y)/B,d=Math.hypot(u,v)+.08*Math.sin(Math.atan2(v,u)*6+f);if(d>1)continue;
+      const lit=u+v*1.4<-.3,low=v>.4;put(x,y,r()<.6?pick('0&806%',r):' ',lit||d>.85?'#e3e05c':'#b5cf4c',lit?(warm?'#a39a35':'#7fa63b'):low?'#3c7034':(warm?'#80913a':'#558c3a'));
+    }};
+  const stem=(c,from,w)=>{for(let y=Math.round(from*rows);y<=top(c)+2&&y<rows;y++)for(let d=0;d<w;d++)put(Math.round(c*cols)+d,y,'|',...PAINTS.b)};
+  leafy(.0,tall?.88:.85,tall?.09:.04,.07);paste(HOUSE,tall?.0:.015,Math.round(rows*(tall?.94:.935)));
+  leafy(.03,.985,tall?.13:.075,.045);leafy(tall?.2:.115,.985,tall?.09:.04,.035);
+  stem(tall?.35:.165,.92,tall?1:2);leafy(tall?.36:.168,.845,tall?.05:.024,.1);
+  if(!tall){stem(.243,.93,2);leafy(.246,.895,.038,.048,1)}
+}
+/* below the Himalayas: wooded hills, terraces, a stupa and a monastery, a glacial river, and prayer flags between the pines */
+const FLAGS=[['#dbe6ff','#2f5fd0'],['#8b95a3','#f6f7f8'],['#ffd9d0','#d93a30'],['#dcf5d5','#3d9a48'],['#8a6a00','#f5c62c']]; // always blue, white, red, green, yellow: sky, air, fire, water, earth
+const STUPA=[['    ^    ','    g    '],['    A    ','    g    '],['   [=]   ','   ggg   '],['  .---.  ','  wwwww  '],[' (     ) ',' wwwwwww '],[' |_____| ',' wwwwwww ']];
+const GOMPA=[['  .___.  ','  ggggg  '],[' |:::::| ',' mmmmmmm '],['.|# # #|.','mwdwdwdwm'],['|#  n  #|','wdwwdwwdw']];
+const WALL={g:['#8a6410','#f3c43a'],w:['#b9b3a6','#f7f4ec'],m:['#e0a58f','#8a3228'],d:['#f3c43a','#4a3a33']};
+function foothills(put,r){
+  const deep=rows-base,n=patches(r),far=x=>Math.abs(2*x/cols-1);
+  const wood=x=>Math.round(rows*(.03+.235*far(x)**1.35+(n(x/3,2)-.5)*.04));
+  for(let x=0;x<cols;x++){const w=wood(x);for(let k=1;k<=w;k++)put(x,base-k,r()<.62?pick('&&#&*+',r):' ',k===w?'#b9d675':'#94bd5c',n(x/5,k/2)>.5?'#3a7a3b':'#316c35')}
+  // meadow and rhododendrons, then the river between its gravel banks
+  for(let k=0;k<deep;k++){
+    const t=k/deep,mid=(.45+.075*Math.sin(t*4.2+.4))*cols,half=cols*(.03+.12*t**1.3),bankL=cols*(.03+.09*n(k*.9,3)),bankR=cols*(.03+.11*n(k*.9,9));
+    for(let x=0;x<cols;x++){
+      const d=x-mid,y=base+k;
+      if(Math.abs(d)<=half)put(x,y,pick(RIVER,r),'#a5e0ec',Math.abs(d)>half-1.6?'#1c5a9c':'#1f88aa',2);
+      else if(d<0?-d<half+bankL:d<half+bankR)put(x,y,r()<.6?pick('o.:.oO',r):' ','#d5d8d8',n(x/4,k)>.5?'#7f8486':'#6f7477');
+      else{const bloom=n(x/4,k*.8+60)>.66;put(x,y,r()<(bloom?.85:.4)?pick(bloom?'8&@%':'./\\:,(',r):' ',bloom?'#ff7668':r()<.8?'#c8d765':'#f3f1dc',n(x/7,k/2+20)>.5?'#437f3a':'#3a7234')}
+    }
+  }
+  // terraced fields
+  const tx=tall?.62:.63,steps=Math.max(3,Math.round(rows*.07));
+  for(let k=0;k<steps;k++){const y=base+1-k,w=Math.round(cols*((tall?.17:.105)-k*.008)),x0=Math.round(cols*(tx+k*.006));for(let d=-w;d<=w;d++)put(x0+d,y,k%2?'=':r()<.4?'"':' ',k%2?'#ffd84f':'#cfe07a',k%2?'#7a9a35':'#5c8a35')}
+  const build=(art,c,foot)=>{const x0=Math.round(c*cols)-4;art.forEach(([line,paint],j)=>[...line].forEach((ch,k)=>{if(paint[k]!==' ')put(x0+k,foot-art.length+1+j,ch,...WALL[paint[k]])}))};
+  build(STUPA,tall?.56:.59,base+1-steps+1);if(!tall)build(GOMPA,.68,base+1-steps);
+  // boulders
+  for(const[c,k,w]of tall?[[.2,.6,3],[.86,.45,3]]:[[.2,.42,6],[.245,.8,4],[.86,.25,5],[.8,.62,4]])for(let j=0;j<3;j++){const x=Math.round(c*cols),hw=j===0?w-2:w;for(let d=-hw;d<=hw;d++)put(x+d,base+Math.round(k*deep)+j-1,r()<.3?pick('.:o',r):' ','#e2e4e4',j===0?'#aeb2b3':d>w*.3?'#7e8284':'#95999b')}
+  // firs: small ones along the foot of the snow, tall pines at the sides
+  const fir=(at,foot,size,wide)=>{for(let k=0;k<size;k++){const half=Math.round(((k+1)/size)**.8*size*rh/cw*wide*(.68+.32*((k%4)+1)/4));
+    for(let d=-half;d<=half;d++)put(at+d,foot-size+1+k,!half?'A':d===-half?'/':d===half?'\\':r()<.7?pick('&&#8+&',r):' ',Math.abs(d)===half?'#7cb060':'#5a9450','#1d4029')}};
+  for(const c of tall?[.3,.4]:[.3,.335,.37,.41,.445,.48,.79])fir(Math.round(c*cols),base,Math.max(4,Math.round(rows*(.07+.035*n(c*50,1)))),.24);
+  const pines=tall?[[.06,.36,.35],[.25,.24,.15],[.76,.24,.15],[.95,.36,.35]]:[[.045,.46,.45],[.2,.36,.2],[.79,.34,.12],[.965,.46,.45]],posts=[];
+  for(const[c,size,k]of pines){
+    const x=Math.round(c*cols),foot=base+Math.round(k*deep),t=Math.round(size*rows),thick=tall?1:2;
+    fir(x,foot-2,t-2,.17);
+    for(let y=foot-t+4;y<=foot+1;y++)if(y>foot-3||(y-foot+t)%4!==3)for(let q=0;q<thick+(y>foot-1?1:0);q++)put(x+q,y,y%3?'|':':','#dba27a','#7d3f28');
+    posts.push([x,foot,t]);
+  }
+  // strings of flags from trunk to trunk
+  const string=(a,b,ha,hb,sag)=>{
+    const[x0,f0,t0]=posts[a],[x1,f1,t1]=posts[b],y0=f0-t0*ha,y1=f1-t1*hb,N=x1-x0,gap=Math.max(2,Math.floor((N-2)/5)),at=k=>{const t=k/N;return y0+(y1-y0)*t+sag*4*t*(1-t)},pad=Math.max(1,Math.round((N-5*gap+1)/2)); // always the full set of five
+    for(let k=1;k<N;k++){
+      const v=at(k),y=Math.floor(v),q=(k-pad+gap*9)%gap,f=Math.floor((k-pad)/gap);
+      put(x0+k,y,v-y<.34?"'":v-y<.67?'-':'_','#ffffff',front[y*cols+x0+k]?.[2]);
+      if(q<gap-1&&k>=pad&&f<5){const[ink,block]=FLAGS[f],hang=Math.floor(at(k-q+(gap-2)/2)); // each flag hangs level
+        for(let j=1;j<=2;j++)put(x0+k,hang+j,j===1?'=':'"',ink,block)}
+    }
+  };
+  string(0,1,.55,.62,rows*.03);string(0,1,.2,.22,rows*.03);string(2,3,.62,.58,rows*.035);if(!tall)string(2,3,.28,.24,rows*.03);
+}
+/* the Picos de Europa: pale limestone. Outlines run across and up, like the horn's, one for each mountain */
+const CRAGS=[
+ [[-1.25,0],[-1,.62],[-.6,.8],[-.46,1],[-.3,1],[-.16,.8],[-.02,.8],[.06,1],[.22,1],[.32,.82],[.46,.76],[.53,.88],[.6,.76],[1,.72],[1.3,0]],
+ [[-1.3,0],[-1,.74],[-.5,.8],[-.4,1],[-.22,1],[-.1,.82],[.02,.98],[.18,.98],[.3,.8],[.5,.78],[.58,.94],[.76,.94],[.86,.78],[1.1,.76],[1.35,0]],
+ [[0,1],[.07,1],[.14,.95],[.24,.92],[.34,.8],[.46,.62],[.62,.45],[.8,.28],[1,.1],[1.06,0]],
+ [[0,1],[.07,1],[.08,.95],[.17,.94],[.2,.88],[.28,.87],[.34,.7],[.48,.63],[.66,.42],[.85,.22],[1,.06],[1.05,0]],
+ [[-.95,0],[-.8,.14],[-.64,.33],[-.46,.42],[-.34,.55],[-.27,.75],[-.2,.93],[-.06,1],[.13,1],[.17,.93],[.22,.76],[.27,.58],[.38,.47],[.54,.36],[.7,.2],[.85,0]]];
+const outline=(line,u)=>{for(let i=1;i<line.length;i++)if(u<=line[i][0]){const[a,b]=line[i-1],[c,d]=line[i];return u<a?0:b+(d-b)*(u-a)/(c-a)}return 0};
+function limestone(m){
+  const z=RANGE.indexOf(m),p=spotOf(m),r=rng(m.seed+31),h=[],tip=base*p.h,cells=m.cells=new Array(cols*rows),fg=m.fg=[],bg=m.bg=[];
+  const put=(x,e,ch,f,b)=>{const y=base-1-e;if(x<0||x>=cols||y<0||y>=base)return;const i=y*cols+x;cells[i]=ch;fg[i]=f;bg[i]=b};
+  const crack=patches(r),ledge=patches(r),wave=patches(r),turf=patches(r);
+  for(let x=0;x<=cols;x++){const u=(x/cols-p.x)/p.w,v=outline(CRAGS[z],z===2||z===3?Math.abs(u):u);h[x]=v<=0?0:Math.max(0,Math.round(tip*v+(v<.97?(wave(x/2,3)-.5)*2.4:0)))}
+  for(let x=1;x<=cols;x++)h[x]=Math.min(h[x],h[x-1]+5);
+  for(let x=cols-1;x>=0;x--)h[x]=Math.min(h[x],h[x+1]+5);
+  const top=x=>x<0||x>=cols?0:Math.min(h[x],h[x+1]);
+  for(let x=0;x<cols;x++)for(let e=0;e<top(x);e++){
+    const up=e/tip,u=(x/cols-p.x)/p.w,lean=z===2?x+e*1.1:z===3?x-e*.9:x+(u>0?e*.25:-e*.25),c=crack(lean/2.3,e/8),l=ledge(x/6,e/1.6);
+    let tone=z===2?2.2:z===4?(u>.02+(1-up)*.12&&u<.34?2:.5):z===3?.6:1.1;
+    tone=Math.max(0,Math.min(4,Math.round(tone+(c-.5)*3.4)));
+    let block=['#d3dce2','#bfcad4','#a3b1c2','#8697af','#71829c'][tone],ink=tone<2?'#8c9bb0':'#e2e9f0',ch=r()<.5?(z===2?'\\':z===3?'/':u<0?':':tone>1?pick('|]',r):pick("'/",r)):' ';
+    const snowy=z<2?up>.42&&up<.8&&l>.6:z===4?up>.1&&up<.42&&l>.63:z===3&&up<.5&&l>.76;
+    if(snowy)[block,ink,ch]=['#f6f9fb','#aebccd',r()<.2?'-':' '];
+    else if(up<(z===2?.75:.34)&&turf(x/8+e/9,(e+x*(z===2?.45:0))/2.6)>(z===2?.63:.55)+up*.2)[block,ink,ch]=['#5f8f43','#d5d45c',r()<.4?pick('-\\.',r):' '];
+    put(x,e,ch,ink,block);
+  }
+  for(let x=0;x<cols;x++){
+    const a=h[x],b=h[x+1],t=top(x);if(a<=0&&b<=0)continue;
+    if(a===b)put(x,t,'_','#f3f7fb',null);else for(let e=t;e<Math.max(a,b);e++)put(x,e,b>a?'/':'\\','#f3f7fb',null);
+  }
+}
+/* the Camino stone: a yellow shell on a blue tile, and a painted arrow.
+   The second drawing says how each character is painted: e edge, s stone, b tile, y solid yellow, a yellow strokes */
+const CAMINO={
+ wide:[['  _________  ',' / \\\\\\|/// \\ ','/   \\\\|//   \\','|    \\|/    |','|     \\\\    |','|  =====>>  |','|     //    |','|___________|'],
+       ['  eeeeeeeee  ',' esbbbbbbbse ','essbbbbbbbsse','essbbbbbbbsse','esssssaasssse','essyyyyyaasse','esssssaasssse','eeeeeeeeeeeee']],
+ tall:[[' _______ ','/ \\\\|// \\','|  \\|/  |','| ===>> |','|_______|'],
+       [' eeeeeee ','esbbbbbse','esbbbbbse','esyyyaase','eeeeeeeee']]};
+const DAUB={e:['#d3d7d8','#646b70'],s:['#a4abaf','#646b70'],b:['#ffd92e','#2350a0'],y:['#a07800','#ffd21f'],a:['#ffd92e','#646b70']};
+function cantabria(put,r){ // autumn woods, stone huts, a lake in its meadow, and the way to Santiago
+  const deep=rows-base,n=patches(r),far=x=>Math.abs(2*x/cols-1);
+  const wood=x=>Math.round(rows*(.065+.25*far(x)**1.2+(n(x/3,2)-.5)*.04)),field=x=>Math.round(rows*(.028+.1*far(x)**2+(n(x/6,5)-.5)*.045));
+  const turf=(x,y)=>put(x,y,r()<.42?pick('-*+,-/',r):' ',r()<.75?'#f0d04e':'#a9d07f',n(x/7,y/2+20)>.5?'#568f41':'#4a8037');
+  const autumn=(x,y)=>n(x/4.5+90,y/2.6)>.62;
+  for(let x=0;x<cols;x++){
+    const w=wood(x),f=field(x);
+    for(let k=1;k<=w;k++){const y=base-k;if(k<=f)turf(x,y);
+      else if(autumn(x,y))put(x,y,r()<.8?pick('@&%@8',r):' ',r()<.5?'#ffa24a':'#ff7b3a',n(x/3,y)>.5?'#a5501d':'#86401a');
+      else put(x,y,r()<.7?pick('&&@%&8',r):' ',k===w?'#8cc878':'#62a862',n(x/5,k/2)>.5?'#2c6242':'#245236')}
+  }
+  // the lake, with the cliffs and the turning trees upside down in it
+  for(let k=0;k<deep;k++){
+    const t=(k+.5)/deep,half=cols*.5*Math.min(tall?.84:.9,(tall?.3:.34)+.62*Math.sin(Math.PI*Math.min(.62,.06+t*.72)))*(t>.72?1-(t-.72)*(tall?.9:.62):1);
+    for(let x=0;x<cols;x++){
+      const y=base+k,d=x-cols*.5+(n(k*1.3,8)-.5)*cols*.03;
+      if(Math.abs(d)>half){turf(x,y);continue}
+      const u=Math.abs(d)/cols,tower=k>0&&Math.abs(u-.035-t*.08)<.012+.05*n(x/6,k*1.3),leaf=k>1&&t<.72&&u>.14&&u<.36&&n(x/4,k+40)>.6;
+      if(tower)put(x,y,r()<.5?pick('=~-',r):' ','#4f7fb8',n(x/4,k)>.5?'#b7d0e0':'#8fb3d3');
+      else if(leaf)put(x,y,pick('@~&(~',r),n(x/3,k)>.52?'#ff9a5c':'#a8cf6a',n(x/3,k)>.52?'#7d4a5c':'#2f6b74');
+      else put(x,y,pick(RIVER,r),'#bdd6f5','#2a5cae',2);
+    }
+  }
+  const hut=tall?[['.---.','rrrrr'],['/___\\','rrrrr'],['|#n_|','wdwww']]:[['.-----.','rrrrrrr'],['/_____\\','rrrrrrr'],['|## n#|','wddwwdw']],skin={r:['#5d646c','#9aa1a8'],w:['#7b8289','#c3c8cc'],d:['#ffd976','#3c4046']};
+  for(const[c,lift]of tall?[[.3,.0],[.72,.01]]:[[.235,.03],[.345,.0],[.7,.0]]){
+    const x0=Math.round(c*cols)-2,y0=base-3-Math.round(lift*rows);
+    hut.forEach(([line,paint],j)=>[...line].forEach((ch,k)=>put(x0+k,y0+j,ch,...skin[paint[k]],paint[k]==='d'?5+c*50:0)));
+  }
+  // the waymarker, right at the front
+  const[art,paint]=CAMINO[tall?'tall':'wide'],x0=Math.round(cols*(tall?.1:.12)),y0=rows-1-art.length;
+  for(let y=y0+Math.floor(art.length*.35);y<rows;y++){const t=(y-y0)/(rows-y0),to=x0+art[0].length*(.55+t*.95)+(n(y*1.3,33)-.3)*5;for(let x=0;x<to;x++)turf(x,y)} // its own bit of bank
+  art.forEach((line,j)=>[...line].forEach((c,k)=>{const p=paint[j][k];if(p!==' ')put(x0+k,y0+j,p==='s'&&c===' '&&r()<.18?'.':c,...DAUB[p])}));
+  for(let k=-1;k<=art[0].length;k++)if(r()<.7)put(x0+k,y0+art.length-1,pick('"\\|/"',r),'#c6e07a','#4a8037');
+}
+/* sea, foam and trees: everything that stands in front of the mountains */
+function foreground(){
+  front=new Array(cols*rows);const r=rng(5),n=noise(8);
+  const put=(x,y,ch,f,b,live)=>{x=Math.round(x);y=Math.round(y);if(x>=0&&x<cols&&y>=0&&y<rows)front[y*cols+x]=[ch,f,b,live]};
+  // river
+  for(let y=base;y<rows;y++)for(let x=0;x<cols;x++)put(x,y,pick(RIVER,r),INK.ripple,INK.river,2);
+  if(place===2)return shore(put,r);if(place===3)return leman(put,r);if(place===4)return foothills(put,r);if(place===5)return cantabria(put,r);
+  // foam: a ragged white line where river meets mountain
+  const spray=(x,foot,tall)=>{for(let k=0;k<tall;k++){const tip=k>=tall-1;put(x,foot-k,pick(tip?"'(~)`o":FOAM,r),tip?INK.white:'#5b76ae',tip?undefined:INK.white,1)}};
+  for(let x=0;x<cols;x++)spray(x,base+(n(x/3+40)>.55?1:0),Math.round(1+n(x/2.3)*2.2+n(x/9+20)*2.6));
+  // two trees, the right one mirrored: red pines in Korea, oaks in the Rockies; coordinates are fractions of the picture
+  const sx=tall?1.15:.8,bend=tall?.17:.11;
+  for(const side of[0,1]){
+    const X=u=>side?cols-1-u*sx*cols:u*sx*cols,Y=v=>(v+bend)*rows,flip=c=>side?({'/':'\\','\\':'/','(':')',')':'('}[c]||c):c;
+    for(let y=Math.floor(rows*.86);y<rows;y++)for(let x=0;x<cols*.13;x++){ // rock at the foot
+      const top=rows*.86+(x/(cols*.12))**2*rows*.14;if(y<top)continue;const line=y-top<1||(x*2+y*3)%11<2;
+      put(side?cols-1-x:x,y,line?flip('\\'):r()<.15?'.':' ',...(place?(line?['#ead9a0','#96803f']:ROCK.grass):[line?INK.fold:INK.body,line?INK.blue:INK.green[0]]));
+    }
+    const limb=(pts,wide,thin)=>{for(let i=1;i<pts.length;i++){const[a,b]=pts[i-1],[c,d]=pts[i],N=Math.ceil(Math.max(Math.abs(c-a)*sx*cols,Math.abs(d-b)*rows)*2)+1;
+      const ddx=(c-a)*sx*W,ddy=(d-b)*H,ch=Math.abs(ddx)<Math.abs(ddy)*.3?'|':Math.abs(ddy)<Math.abs(ddx)*.3?'~':ddx*ddy<0?'/':'\\';
+      for(let t=0;t<=N;t++){const w=Math.max(1,Math.round(wide*(1-.12*i)));for(let k=0;k<w;k++)put(X(a+(c-a)*t/N)+(k-w/2)*(side?-1:1),Y(b+(d-b)*t/N),r()<.12&&!thin?'o':flip(ch),thin?'#ff6a50':place?'#d6ae80':INK.bark,thin?INK.leaf:place?'#6f4c31':INK.trunk)}}};
+    if(place){oak(limb,put,X,Y,sx,r);continue}
+    const trunk=Math.max(2,cols*.02);
+    limb([[.035,1],[.06,.8],[.055,.62],[.1,.53],[.19,.47]],trunk);
+    limb([[.057,.66],[.02,.52],[.03,.42]],trunk*.7);limb([[.06,.7],[.12,.66]],trunk*.5);limb([[.1,.54],[.22,.56]],trunk*.5);
+    for(const[u,v,a,b]of[[.03,.39,.075,.06],[.12,.41,.07,.055],[.02,.49,.05,.05],[.19,.44,.075,.06],[.265,.47,.055,.05],[.22,.56,.075,.05],[.13,.655,.07,.05]]){
+      const ra=a*sx*W,rb=tall?ra*.62:b*H*1.05,cx=(X(u)+.5)*cw,cy=Y(v)*rh;
+      for(let y=Math.floor((cy-rb)/rh);y<=(cy+rb)/rh;y++)for(let x=Math.floor((cx-ra)/cw);x<=(cx+ra)/cw;x++){
+        const d=Math.hypot(((x+.5)*cw-cx)/ra,((y+.5)*rh-cy)/rb);if(d>1)continue;
+        put(x,y,d>.8||r()<.55?pick(NEEDLES,r):' ',d>.8?INK.needle:'#3f6b45',INK.leaf);
+      }
+      limb([[u,v+b*.65],[u,v]],1,1);limb([[u,v],[u-a*.5,v-b*.5]],1,1);limb([[u,v],[u+a*.5,v-b*.4]],1,1);limb([[u,v+b*.2],[u+a*.62,v+b*.15]],1,1);
+    }
+  }
+}
+function oak(limb,put,X,Y,sx,r){ // short thick trunk, forked, under a wide lobed crown
+  const wide=Math.max(3,cols*.034);
+  limb([[.085,1],[.082,.8],[.085,.64],[.06,.5]],wide);limb([[.085,.7],[.13,.61],[.18,.5]],wide*.6);limb([[.083,.76],[.035,.6]],wide*.55);
+  const lobes=[[.05,.565,.07,.05],[.155,.56,.085,.05],[.015,.47,.085,.085],[.235,.52,.06,.055],[.175,.45,.085,.075],[.09,.4,.095,.08]];
+  for(const[u,v,a,b]of lobes){
+    const ra=a*sx*W,rb=tall?ra*.75:b*H*1.05,cx=(X(u)+.5)*cw,cy=Y(v)*rh,turn=r()*6;
+    for(let y=Math.floor((cy-rb*1.2)/rh);y<=(cy+rb*1.2)/rh;y++)for(let x=Math.floor((cx-ra*1.2)/cw);x<=(cx+ra*1.2)/cw;x++){
+      const dx=((x+.5)*cw-cx)/ra,dy=((y+.5)*rh-cy)/rb,d=Math.hypot(dx,dy)+.09*Math.sin(Math.atan2(dy,dx)*6+turn);if(d>1)continue;
+      const lit=dx+dy*1.6<-.35,low=dy>.45;
+      put(x,y,d>.82||r()<.5?pick('&%8@o&',r):' ',d>.82?'#c6d67a':'#a3b757',lit?'#7d9440':low?'#54682b':'#687f35');
+    }
+  }
+}
+function strand(m,x0,y0,x1,y1,sag){ // a hanging wire, drawn only where its own mountain isn't
+  const n=Math.abs(x1-x0),way=Math.sign(x1-x0);
+  for(let k=1;k<=n;k++){
+    const t=k/n,v=y0+(y1-y0)*t+sag*4*t*(1-t),y=Math.floor(v),x=x0+k*way,i=y*cols+x,f=v-y;
+    if(x<0||x>=cols||y<0||y>=base||m.cells[i]!==undefined)continue;
+    m.cells[i]=f<.34?"'":f<.67?'-':'_';m.fg[i]=CABLE;m.bg[i]=null;m.wire.add(i);m.steel.add(i);
+  }
+}
+function span(m){ // over the lake the pylon itself is out of sight behind the massif: only its wires show
+  m.wire=new Set();m.steel=new Set();const mid=Math.round(cols*.5),y=rows*(tall?.15:.17);
+  for(const d of[0,rows*.045]){strand(m,mid,y+d,cols+5,y+d+1,rows*.03);strand(m,mid,y+d,-5,y+d+1,rows*.03)}
+}
+/* the pylon and its wires belong to their mountain, so they fade when it does. (Only the Rockies and the Picos have them.)
+   pylon in the poem list says which mountain carries it on wide and on tall screens */
+const PYLON=['    ^    ','!--[X]--!','   |X|   ',' !-[X]-! ','   |X|   ','  /XXX\\  ',' /X   X\\ '], STEEL='#dbe3ea', CABLE='#9db1cf';
+function raise(m){
+  if(place>1)return span(m);
+  const head=x=>{let y=0;while(y<base&&m.cells[y*cols+x]===undefined)y++;return y};
+  const tallest=PYLON.length;let px=Math.round(spotOf(m).x*cols);
+  for(let d=-6,c=px;d<=6;d++)if(c+d>4&&c+d<cols-4&&head(c+d)<head(px))px=c+d;const foot=head(px);
+  const top=foot+2-tallest,half=PYLON[0].length>>1;m.wire=new Set();m.steel=new Set();
+  PYLON.forEach((line,j)=>[...line].forEach((c,k)=>{
+    const x=px+k-half,y=top+j,i=y*cols+x;if(c===' '||x<0||x>=cols||y<0)return;
+    if(m.cells[i]===undefined){m.bg[i]=null;m.wire.add(i)}m.cells[i]=c;m.fg[i]=STEEL;m.steel.add(i);
+  }));
+  for(const[row,arm]of[[1,4],[3,3]]){
+    strand(m,px+arm,top+row+.7,cols+6,top+row+.2,rows*.02);     // off to the right
+    strand(m,px-arm,top+row+.7,-4,top+row+1.5,rows*.045);        // a long span left, behind the central mountain
+  }
+}
+function settle(m){ // put the poem where most of its mountain is in view
+  const pw=Math.min(W-16,290),ph=m.el.offsetHeight+18,px=spotOf(m).x*W;let best=-1e9,spot=[W/2,H/2];
+  const mine=(x,y)=>{if(y/rh>=base||y<0)return false;const i=Math.floor(y/rh)*cols+Math.floor(x/cw);return RANGE.findLast(q=>q.cells[i]!==undefined)?.lead===m};
+  const summit=(1-spotOf(m).h)*base*rh;
+  for(let cy=Math.min(summit+rh*2,base*rh-ph)+ph/2;cy<(base+2)*rh-ph/2;cy+=rh)for(let cx=pw/2+8;cx<=W-pw/2-8+1;cx+=cw*2){
+    let n=0;for(let a=-4;a<=4;a++)for(let b=-3;b<=3;b++)if(mine(cx+a*pw/9,cy+b*ph/7))n+=a||b?1:12;
+    n-=Math.abs(cx-px)/W*30+cy/H*28;if(n>best){best=n;spot=[cx,cy]}
+  }
+  m.el.style.left=spot[0]+'px';m.el.style.top=spot[1]+'px';
+}
+function measure(m){ // which grid cells sit under the words
+  const s=stage.getBoundingClientRect();m.mask=new Uint8Array(cols*rows);
+  for(const w of m.words){
+    const q=w.b.getBoundingClientRect(),x0=Math.floor((q.left-s.left)/cw),x1=Math.ceil((q.right-s.left)/cw);
+    const y0=Math.floor((q.top+5-s.top)/rh),y1=Math.ceil((q.bottom-5-s.top)/rh);
+    for(let y=Math.max(0,y0);y<Math.min(rows,y1);y++)for(let x=Math.max(0,x0);x<Math.min(cols,x1);x++)m.mask[y*cols+x]=1;
+    w.at=[(q.left+q.right)/2-s.left,(q.top+q.bottom)/2-s.top];
+  }
+  const q=m.el.getBoundingClientRect();m.box=[q.left-s.left-10,q.top-s.top-6,q.right-s.left+10,q.bottom-s.top+6];
+}
+/* The frame: the largest picture that leaves wall around it, sized in whole
+   characters so the wood joins up. Change ROOM to hang it larger or smaller. */
+const ROOM=.86, WOOD={top:'#e6cf9c',left:'#dcc189',right:'#cdae72',bottom:'#c09f62',grain:'#9a7840',line:'#6d5228',lip:'#4a3718',shadow:'#8b8d90'};
+function hang(){
+  const vw=innerWidth,vh=innerHeight-$('footer').offsetHeight-14,fc=$('#wood'),f=fc.getContext('2d'),D=Math.min(devicePixelRatio||1,2);
+  const fs=vw<600?9:12;f.font=`700 ${fs}px ${FONT}`;const w=f.measureText('M').width,h=Math.round(fs*1.15);
+  const ty=vw<600?2:3,tx=Math.round(ty*h/w); // thickness of the wood, in rows and columns
+  const upright=vw<vh*1.02,maxW=vw*(vw<600?.94:ROOM)-2*tx*w,maxH=vh*(upright?.94:ROOM+.06)-2*ty*h;
+  const pw=Math.min(maxW,maxH*1.5,1240),ph=Math.min(maxH,upright&&vw<600?pw*1.75:pw/1.5);
+  const nx=Math.floor(pw/w)+2*tx,ny=Math.floor(ph/h)+2*ty,X=nx*w,Y=ny*h,r=rng(3);
+  $('#frame').style.cssText=`width:${X}px;height:${Y}px`;
+  stage.style.cssText=`left:${tx*w}px;top:${ty*h}px;width:${(nx-2*tx)*w}px;height:${(ny-2*ty)*h}px;--tap:${matchMedia('(pointer:coarse)').matches?40:28}px`;
+  fc.style.cssText=`inset:0 auto auto 0;width:${X+3*w}px;height:${Y+2*h}px`;
+  fc.width=(X+3*w)*D;fc.height=(Y+2*h)*D;f.setTransform(D,0,0,D,0,0);
+  f.font=`700 ${fs}px ${FONT}`;f.textAlign='center';f.textBaseline='middle';
+  const put=(x,y,ch,c)=>{f.fillStyle=c;f.fillText(ch,(x+.5)*w,(y+.5)*h)};
+  // shadow on the wall
+  for(let y=1;y<ny+1;y++)for(let x=2;x<nx+2;x++)if(x>=nx||y>=ny)put(x,y,x>nx||y>=ny?'.':':',WOOD.shadow);
+  // four lengths of wood, mitred at the corners
+  const shape=(c,pts)=>{f.fillStyle=c;f.beginPath();pts.forEach(p=>f.lineTo(...p));f.fill()},a=tx*w,b=ty*h;
+  shape(WOOD.left,[[0,0],[a+1,b+1],[a+1,Y-b-1],[0,Y]]);shape(WOOD.right,[[X,0],[X-a-1,b+1],[X-a-1,Y-b-1],[X,Y]]);
+  shape(WOOD.top,[[0,0],[X,0],[X-a-1,b+1],[a+1,b+1]]);shape(WOOD.bottom,[[0,Y],[X,Y],[X-a-1,Y-b-1],[a+1,Y-b-1]]);
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+    const dx=Math.min(x,nx-1-x),dy=Math.min(y,ny-1-y);if(dx>=tx&&dy>=ty)continue;
+    const mitre=Math.abs((dx+.5)/tx-(dy+.5)/ty)<.5/tx+.02&&dx<tx&&dy<ty;
+    const flat=(dy+.5)/ty<(dx+.5)/tx,outer=flat?dy===0:dx===0,inner=flat?dy===ty-1:dx===tx-1;
+    if(mitre)put(x,y,(x<tx)===(y<ty)?'\\':'/',WOOD.line);
+    else if(outer)put(x,y,flat?'=':'|',WOOD.line);
+    else if(inner)put(x,y,flat?(y<ty?'_':'='):'|',WOOD.lip);
+    else if(r()<(flat?.6:.3))put(x,y,flat?pick('--~-_',r):pick("|:'|;",r),WOOD.grain);
+  }
+}
+function layout(){
+  W=stage.clientWidth;H=stage.clientHeight;if(!W||!H)return;tall=W<H*1.1;
+  const D=Math.min(devicePixelRatio||1,2),size=tall?Math.max(9,W/58):Math.min(15,Math.max(8.5,W/96));
+  cv.width=W*D;cv.height=H*D;g.setTransform(D,0,0,D,0,0);
+  g.font=`${size}px ${FONT}`;g.textBaseline='middle';g.textAlign='center';
+  cw=g.measureText('M').width;rh=size*1.12;cols=Math.ceil(W/cw);rows=Math.ceil(H/rh);base=rows-(place>1?Math.max(8,Math.round(rows*[0,0,.19,.3,.25,.23][place])):Math.max(5,Math.round(rows*.1)));
+  const r=rng(5);sky=new Array(cols*rows);
+  for(let i=0;i<cols*rows/45;i++)sky[Math.floor(r()*cols*base)]=[pick('.`.,.',r),INK.star];
+  const disc=(cx,cy,R,col,ink)=>{for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    const d=Math.hypot((x+.5)*cw-cx,(y+.5)*rh-cy)/R;if(d<1)sky[y*cols+x]=d>.86?[pick('o0O',r),col]:[pick('  .:o',r),ink,col]}};
+  const R=Math.max(28,Math.min(W*.036,H*.06)),dx=tall?.15:.2;
+  if(place===1){ // the Rockies: one crescent moon, a disc with a second disc bitten out of it
+    const Q=R*1.25,cx=W*(1-dx),cy=H*(tall?.085:.14);
+    for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+      const px=(x+.5)*cw-cx,py=(y+.5)*rh-cy;
+      if(Math.hypot(px,py)<Q&&Math.hypot(px+Q*.5,py+Q*.12)>Q*.88)sky[y*cols+x]=[pick("  .:'",r),'#b7a873','#f6efcf'];
+    }
+  }else if(place===2){ // the Enchantments: a full moon on the right
+    disc(W*(tall?.84:.87),H*(tall?.085:.14),R*1.25,'#f6efcf','#c4b688');
+  }else if(place===3||place===4)daylight(r,disc,W*dx,H*(tall?.09:.13),R);
+  else disc(W*dx,H*(tall?.07:.13),R,INK.moon,'#b98a0c');
+  if(place===0)disc(W*(1-dx),H*(tall?.07:.13),R,INK.sun,'#a92c1a'); // over the lake there is only the moon
+  foreground();
+  RANGE.forEach(grow);for(const m of RANGE){m.wire=m.steel=null;if((place===1||place===5)&&m.pylon===(tall?'tall':'wide'))raise(m)}if(place===4)plume(RANGE[4]);RANGE.forEach(settle);RANGE.forEach(measure);for(const m of RANGE)m.snap=null;dirty=true;
+}
+
+/* ---------- 4. TOUCHING IT ---------- */
+/* Click either satellite and the pylon, cables and cars fade out; click again and they come back */
+const modern={on:true,t:-1e9},VANISH=1200;
+const level=now=>{const k=calm?1:clamp((now-modern.t)/VANISH);return modern.on?k:1-k};
+let seenCraft=[];
+const onCraft=e=>{const s=stage.getBoundingClientRect(),x=e.clientX-s.left,y=e.clientY-s.top,pad=e.pointerType==='touch'?20:8;
+  return seenCraft.some(([a,b])=>Math.abs((a+.5)*cw-x)<cw/2+pad&&Math.abs((b+.5)*rh-y)<rh/2+pad)};
+function toggleModern(){modern.on=!modern.on;modern.t=performance.now();$('#clear').setAttribute('aria-pressed',!modern.on);dirty=true}
+$('#clear').onclick=toggleModern;
+stage.addEventListener('click',e=>{if(!e.target.closest('button')&&onCraft(e))toggleModern()});
+function at(px,py){
+  if(veil)return null;
+  if(active&&!active.gone){const[a,b,c,d]=active.box;if(px>a&&px<c&&py>b&&py<d)return active}
+  const x=Math.floor(px/cw),y=Math.floor(py/rh);
+  for(let i=RANGE.length-1;i>=0;i--)if(!RANGE[i].gone&&x>=0&&x<cols&&y>=0&&y<base&&RANGE[i].cells[y*cols+x]!==undefined&&!RANGE[i].wire?.has(y*cols+x))return RANGE[i].lead;
+  return null;
+}
+function open(m){
+  clearTimeout(closing);closing=0;
+  if(m===active||m?.gone)return;
+  active=m;dirty=true;if(m)m.since=performance.now()
+}
+function point(e){
+  const craft=!e.target.closest('button')&&onCraft(e);stage.style.cursor=craft?'pointer':'';
+  if(craft&&e.type==='pointerdown')return;
+  const s=stage.getBoundingClientRect(),x=e.clientX-s.left,y=e.clientY-s.top,m=at(x,y);
+  if(m&&(m===active||!active||e.type==='pointerdown'))open(m);
+  else if(!closing&&(m||active))closing=setTimeout(()=>{closing=0;open(m)},260); // forgive small slips
+}
+stage.addEventListener('pointermove',point);
+stage.addEventListener('pointerdown',point);
+stage.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){clearTimeout(closing);closing=0;active=null;dirty=true}});
+
+const PAUSE=1800, FADE=2800; // time to read the finished Spanish verse, then the length of the fade (ms)
+const EMPTY=2500, ARRIVE=3500; // bare sky after the last mountain goes, then how long the next range takes to appear
+function turn(m,w){
+  const now=performance.now(),last=LANGS.length-1;
+  if(m.gone||m.done||now-m.since<300)return;       // the tap that opens a poem doesn't also turn a word
+  if(w.step===last)return;                         // already Spanish
+  w.step++;say(w);measure(m);dirty=true;   // any word, in any order
+  if(m.words.every(q=>q.step===last)){m.done=true;setTimeout(()=>fade(m),PAUSE)} // only when the whole verse is Spanish: a pause to read, then the mountain fades
+}
+function fade(m){
+  const snap=photograph(m),D=cv.width/W,q=snap.getContext('2d'),all=groupOf(m); // these mountains and their poem
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    const i=y*cols+x;if(m.mask[i])continue;
+    const own=all.findLast(n=>n.cells[i]!==undefined),cover=RANGE.findLast(n=>!n.gone&&n.bg[i]);
+    if(!own||front[i]?.[2]||cover&&cover.lead!==m&&RANGE.indexOf(cover)>RANGE.indexOf(own)){
+      const a=Math.round(x*cw*D),b=Math.round(y*rh*D);q.clearRect(a,b,Math.round((x+1)*cw*D)-a,Math.round((y+1)*rh*D)-b);
+    }
+  }
+  m.snap=snap;for(const q of all)q.gone=performance.now();m.el.inert=true;if(active===m)active=null;dirty=true;
+  if(RANGE.every(n=>n.gone))setTimeout(travel,FADE+EMPTY);
+}
+function photograph(only){draw(performance.now(),only);const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;c.getContext('2d').drawImage(cv,0,0);return c}
+function travel(){ // lay a photograph of the empty scene over the next range, then let it fade
+  const old=photograph('bare');place=(place+1)%6;
+  for(const m of RANGE){m.gone=0;m.done=false;m.el.inert=false}
+  compose();active=null;layout();veil={old,t:performance.now()};
+}
+
+/* ---------- 5. DRAWING ---------- */
+const clamp=v=>Math.max(0,Math.min(1,v));
+const showing=m=>!m.gone&&(m===active||!!m.done);
+let shimmer=0,glint=0,flown;
+/* THE SATELLITES: add, remove or retime them here.
+   wide / tall: the shape on wide and narrow screens, one line of text or a list of lines
+   first, cross, rest: seconds before it first appears, to cross the sky, and of empty sky between passes
+   way: 1 flies left to right, -1 right to left
+   path: height at the start, height at the end, and how far it arcs up between (0 is the top of the picture)
+   paint: [character colour, block colour] for each character; blink: the light that flashes, in red */
+const PANEL=['#c9dcff','#3f63c4'], HULL=[INK.navy,INK.white], STRUT=[INK.white], BRASS=['#5a3d0c','#e9b949'], WIRE=['#f3d27a'];
+const FLEET=[
+ {wide:'##=(o)=##',tall:'#=o=#',first:1.5,cross:48,rest:14,way:1,still:.36, // winged: over the summit, past moon and sun
+  path:{wide:[.19,.19,.13],tall:[.15,.15,.105]},
+  paint:{'#':PANEL,'=':STRUT,'(':HULL,o:HULL,')':HULL},blink:'o'},
+ {wide:["####  /   ", "  \\[::*]  ", " (/  \\####"],tall:["##  /", " [*] ", "(  ##"],first:11,cross:31,rest:22,way:-1,still:.2,   // boxy, with a dish: lower, faster, behind the summit
+  path:{wide:[.2,.24,0],tall:[.18,.2,0]},
+  paint:{'#':PANEL,'[':BRASS,':':BRASS,']':BRASS,'*':BRASS,'=':WIRE,'-':WIRE,'\\':WIRE,'/':WIRE,'|':WIRE,'(':STRUT,V:STRUT},blink:'*'}
+];
+function satellites(now){
+  const cells=new Map(),size=tall?'tall':'wide';cells.key='';
+  for(const f of FLEET){
+    const age=now/1000-f.first,t=calm?f.still:age%(f.cross+f.rest)/f.cross;if(!calm&&age<0||t>1)continue;
+    const ship=[].concat(f[size]),n=ship[0].length,[a,b,arc]=f.path[size],step=Math.floor(t*(cols+n));
+    const x0=f.way>0?step-n:cols-step,y=Math.round(rows*(a+(b-a)*t-arc*Math.sin(Math.PI*t)));
+    ship.forEach((line,j)=>[...line].forEach((c,k)=>{
+      const x=x0+k,row=y+j-(ship.length>>1);if(c===' '||x<0||x>=cols||row<0)return;
+      const[ink,block]=f.paint[c],lit=c===f.blink&&(calm||Math.floor(now/600)%2);
+      cells.set(row*cols+x,[c,lit?'#e0301c':ink,block]);
+    }));
+    cells.key+=x0+','+y+';';
+  }
+  return cells;
+}
+/* THE HIGHWAY: in the Rockies only. Two lanes along the shore, behind the foam and the oaks.
+   Each lane is a loop of vehicles and the empty road after each one, in characters. speed is characters per second */
+const ROAD={asphalt:'#3b4048',line:'#e8bd45'};
+const BODY={red:['#ffc3b5','#b8322a'],blue:['#c3d8f5','#3f73b5'],white:['#7d858c','#eceeea'],yellow:['#7a5a10','#e3b02f'],green:['#cfe6cf','#5f9a72'],silver:['#5b646c','#b4bdc4'],orange:['#ffe3c2','#d9701f'],
+ '#':['#cfe0f5','#1f2c40'],o:['#c6ccd1','#14171b'],'*':['#fff8d0','#f3d774'],':':['#ff8a70','#7c1a12'],'|':['#a9b0b6','#eceeea'],'-':['#6d757c','#23272d']};
+const VEHICLES={ // drawn facing right: roof, then body. # glass, o wheel, * headlight, : tail light, | trailer
+ car:['  /##\\  ',':o====o*'], pickup:['    /#\\  ',':o=====o*'], van:['/=##=#\\ ',':o====o*'],
+ camper:['/==#==#=\\ ',':=o====o=*'], semi:['|||||||||||| /#\\ ',':oo------oo--o=o*']};
+const LANES=[
+ {way:-1,speed:6.5,traffic:[['car','blue',26],['pickup','white',11],['semi','red',38],['car','yellow',9],['car','silver',47],['camper','white',21],['van','green',33]]},  // far lane
+ {way:1,speed:9,traffic:[['pickup','red',31],['car','silver',14],['car','white',42],['semi','blue',12],['van','orange',36],['car','green',52],['camper','yellow',24]]}      // near lane
+];
+for(const lane of LANES){
+  const rows=lane.cells=[[],[]],turn=c=>({'/':'\\','\\':'/'}[c]||c);
+  for(const[kind,colour,gap]of lane.traffic)VEHICLES[kind].forEach((line,j)=>{
+    const text=lane.way<0?[...line].reverse().map(turn):[...line];
+    for(const c of text)rows[j].push(c===' '?null:[c,...(BODY[c]||BODY[colour])]);
+    for(let k=0;k<gap;k++)rows[j].push(null);
+  });
+}
+const shift=(lane,now)=>calm?0:Math.floor(now/1000*lane.speed)*lane.way;
+const vehicle=(lane,j,x,moved)=>{const a=lane.cells[j],n=a.length;return a[((x-moved)%n+n)%n]};
+const roadAt=(x,k)=>k<1?null:[k===2&&x%6<3?'-':' ',ROAD.line,ROAD.asphalt]; // rows: 0 far roofs, 1 far lane, 2 centre line, 3 near lane
+const carAt=(x,k,moved)=>k<2?vehicle(LANES[0],k,x,moved[0]):vehicle(LANES[1],k-2,x,moved[1]);
+/* the larches sparkle: some needles catch the light in turn, each to its own rhythm */
+function firelight(seed,now){ // the huts in the Picos: an uneven flame, a different one in each
+  const t=now/1000,v=.62+.2*Math.sin(t*5.1+seed*7)+.16*Math.sin(t*11.7+seed*3)+.2*Math.sin(t*1.3+seed*5)*Math.sin(t*3.7+seed);
+  return v>.8?['#fff6d0','#ffd75e']:v>.58?['#ffe9a0','#f7ae35']:v>.36?['#ffcf7a','#cf7a22']:['#e09a4a','#7d451c'];
+}
+function sparkle(x,y,now){
+  const h=Math.sin(x*127.1+y*311.7)*43758.5453,a=h-Math.floor(h);if(a>.17)return 0;
+  const q=(now/1000*(.2+a*1.2)+a*97)%1;return q<.05||q>.15&&q<.19?1:q<.24?2:0; // 1 a flash, 2 the glow around it
+}
+function draw(now,only){ // only: for photographs. Nothing that moves, and just this mountain's poem ('bare' for none)
+  g.fillStyle=skyColour();g.fillRect(0,0,W,H);
+  const craft=satellites(now),moved=LANES.map(l=>shift(l,now)),kerb=base-6,live=[],age=level(now);if(!only){flown=craft.key+moved;seenCraft=[]}
+  const opened=only==='bare'?[]:only?[only]:RANGE.filter(showing);
+  const D=cv.width/W,sx=x=>Math.round(x*cw*D)/D,sy=y=>Math.round(y*rh*D)/D; // snap to pixels, no seams
+  const box=(a,b,y)=>g.fillRect(sx(a),sy(y),sx(b)-sx(a),sy(y+1)-sy(y));
+  const text=[],shade=[];
+  for(let y=0;y<rows;y++){
+    let run=null,from=0;
+    const flush=x=>{if(run){g.fillStyle=run;box(from,x,y)}};
+    for(let x=0;x<cols;x++){
+      const i=y*cols+x;let ch=' ',col,back,seen=false;
+      const take=(c,f,b)=>{if(!seen){ch=c;col=f;seen=true}back=b;return !!b}; // no fill: keep looking behind
+      const f=front[i];
+      let solid=f?take(f[3]===2&&!calm?RIVER[Math.floor(x*1.7+y*5+Math.sin(x*.21+y*1.9)*4+shimmer+99)%RIVER.length]:f[3]===4&&!calm?pick("|:.'",Math.random):f[3]===1&&!calm&&(x*7+y*13+shimmer)%5===0?FOAM[(x*3+y+shimmer)%FOAM.length]:f[0],f[1],f[2]):false;
+      if(f&&f[3]>=5){const[ink,glow]=firelight(f[3],calm?0:now);solid=take(ch,ink,glow);col=ink}
+      if(f&&f[3]===3){const q=sparkle(x,y,calm?0:now);if(q)solid=take(ch,col,f[2]&&(q===1?'#fffbe0':'#ffe373')),ch=q===1?'*':'+',col=q===1&&f[2]?'#c98a00':'#fffbe0'}
+      const lane=y-kerb,onRoad=place===1&&!solid&&lane>=0&&lane<4,car=onRoad&&age>0&&carAt(x,lane,moved),hidden=seen&&ch!==' ';
+      let faint=1;const road=onRoad&&roadAt(x,lane);if(road)solid=take(...road);
+      for(let z=RANGE.length-1;z>=0&&y<base;z--){
+        const m=RANGE[z],c=m.cells[i];if(c===undefined)continue;
+        if(m.gone)continue;
+        if(solid)continue;
+        if(m.steel?.has(i)){
+          if(age<=0){if(m.bg[i])solid=take(' ',m.fg[i],m.bg[i]);continue}
+          if(!seen)faint=age;
+        }
+        solid=take(c,m.fg[i],m.bg[i]);
+      }
+      const ship=!solid&&craft.get(i),veiled=seen&&ch!==' ';if(!solid&&sky[i])take(...sky[i]);
+      const under=opened.some(m=>m.mask[i]);
+      if(car&&!under)live.push(hidden?[x,y,car[2],ch,col,age]:[x,y,car[2],car[0],car[1],age]);
+      if(ship&&!under){live.push([x,y,ship[2]||back||skyColour(),veiled?ch:ship[0],veiled?col:ship[1],1]);if(!only)seenCraft.push([x,y])}
+      if(under)shade.push([x,y]);else if(ch!==' ')text.push([ch,x,y,col,faint]);
+      if(back!==run){flush(x);run=back;from=x}
+    }
+    flush(cols);
+  }
+  g.fillStyle='#0b1626';for(const[x,y]of shade)box(x,x+1,y);
+  for(const[ch,x,y,col,a]of text){g.globalAlpha=a;g.fillStyle=col;g.fillText(ch,(x+.5)*cw,(y+.5)*rh)}
+  g.globalAlpha=1;if(only)return;
+  for(const m of RANGE)if(m.gone&&m.snap){
+    g.globalAlpha=1-clamp((now-m.gone)/FADE);g.drawImage(m.snap,0,0,W,H);g.globalAlpha=1;
+  }
+  if(veil){g.globalAlpha=1-clamp((now-veil.t)/ARRIVE);g.drawImage(veil.old,0,0,W,H);g.globalAlpha=1}
+  for(const[x,y,block,ch,ink,a]of live){ // satellites and cars go on last, over anything that is fading
+    g.globalAlpha=a;g.fillStyle=block;box(x,x+1,y);g.fillStyle=ink;g.fillText(ch,(x+.5)*cw,(y+.5)*rh);
+  }
+  g.globalAlpha=1;
+  for(const m of RANGE){
+    m.el.classList.toggle('open',showing(m));
+    const a=m.gone?1-clamp((now-m.gone)/FADE):+showing(m);
+    for(const w of m.words)w.b.style.opacity=a;
+  }
+}
+function frame(now){
+  let move=dirty||now-modern.t<VANISH+100;
+  if(veil){move=true;if(now-veil.t>ARRIVE)veil=null}
+  for(const m of RANGE)if(m.gone&&m.snap){move=true;if(now-m.gone>FADE)m.snap=null}
+  if(!calm&&Math.floor(now/600)!==shimmer){shimmer=Math.floor(now/600);move=true}
+  if(!calm&&(place===2||place===5)&&Math.floor(now/120)!==glint){glint=Math.floor(now/120);move=true}
+  if(!calm&&W&&satellites(now).key+LANES.map(l=>shift(l,now))!==flown)move=true;
+  if(move&&W){dirty=false;draw(now)}
+  requestAnimationFrame(frame);
+}
+hang();layout();requestAnimationFrame(frame);
+const watch=new ResizeObserver(layout);watch.observe(stage);
+addEventListener('resize',hang);
+document.fonts?.load(`16px ${FONT}`).then(()=>{hang();layout()}).catch(()=>{});
+document.fonts?.addEventListener?.('loadingdone',layout);
+}
+</script>
+</body>
+</html>
